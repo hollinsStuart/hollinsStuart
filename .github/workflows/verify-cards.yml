@@ -9,8 +9,8 @@ name: Verify README cards
 # It checks three things:
 #   1. both committed SVGs pass .github/scripts/check-card.sh
 #   2. README.md still references both committed SVGs
-#   3. profile/last-update.json is fresh (< 30h old) and its hashes match the
-#      committed SVGs
+#   3. the updater succeeded within 30h and the committed SVGs match
+#      the hashes in profile/last-update.json
 #
 # On failure it opens (or keeps) a tracking issue and the workflow run goes
 # red; when everything is healthy again the issue is closed automatically.
@@ -32,6 +32,7 @@ on:  # yamllint disable-line rule:truthy
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
   issues: write
 
@@ -44,6 +45,9 @@ jobs:
 
       - name: Verify committed cards, README references, and freshness
         id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
 
@@ -64,6 +68,12 @@ jobs:
 
           check_reference './profile/stats.svg'
           check_reference './profile/top-langs.svg'
+
+          export LAST_SUCCESS
+          LAST_SUCCESS=$(gh api --method GET \
+            "repos/$GITHUB_REPOSITORY/actions/workflows/stats.yml/runs" \
+            -f branch="$DEFAULT_BRANCH" -f status=success -F per_page=1 \
+            --jq '.workflow_runs[0].updated_at // empty')
 
           bash .github/scripts/check-freshness.sh \
             profile/last-update.json profile/stats.svg profile/top-langs.svg 30 || status=1

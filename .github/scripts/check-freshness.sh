@@ -2,7 +2,7 @@
 # Verify that the committed cards were refreshed recently and have not been
 # modified since the last successful update.
 #
-# Usage: check-freshness.sh <state-file> <stats-svg> <top-langs-svg> <max-age-hours>
+# Usage: LAST_SUCCESS=<ISO timestamp> check-freshness.sh <state-file> <stats-svg> <top-langs-svg> <max-age-hours>
 set -euo pipefail
 
 state_file="${1:-}"
@@ -16,7 +16,7 @@ if [ -z "$state_file" ] || [ -z "$stats_file" ] || [ -z "$langs_file" ] || [ -z 
 fi
 
 if [ ! -s "$state_file" ]; then
-  echo "::error file=$state_file::$state_file is missing; cannot verify when the cards were last updated."
+  echo "::error file=$state_file::$state_file is missing; cannot verify card hashes."
   exit 1
 fi
 
@@ -50,9 +50,9 @@ except (OSError, ValueError) as exc:
     print(f"::error file={state_file}::{state_file} is not readable JSON: {exc}")
     sys.exit(1)
 
-updated_at = state.get("updated_at")
+updated_at = os.environ.get("LAST_SUCCESS")
 if not updated_at:
-    error("missing updated_at field")
+    error("no successful updater run found on the default branch")
 else:
     try:
         timestamp = datetime.fromisoformat(updated_at.replace("Z", "+00:00"))
@@ -64,9 +64,9 @@ else:
         age_hours = (datetime.now(timezone.utc) - timestamp).total_seconds() / 3600
         limit = int(max_age) if max_age.is_integer() else max_age
         if age_hours > max_age:
-            error(f"cards were last updated {age_hours:.1f}h ago (limit {limit}h); the scheduled update seems to be failing")
+            error(f"updater last succeeded {age_hours:.1f}h ago (limit {limit}h); the scheduled update seems to be failing")
         else:
-            print(f"freshness OK: last updated {age_hours:.1f}h ago (limit {limit}h)")
+            print(f"freshness OK: last successful run {age_hours:.1f}h ago (limit {limit}h)")
 
 for key, path in (("stats_sha256", stats_file), ("top_langs_sha256", langs_file)):
     recorded = state.get(key)

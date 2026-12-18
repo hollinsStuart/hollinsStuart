@@ -21,11 +21,8 @@ name: Update README cards
 #   rate limit, expired token, broken action, or removed upstream can never
 #   overwrite a working card. The worst case is a stale card, not a broken one.
 #
-# Freshness heartbeat:
-#   Every fully successful run also rewrites profile/last-update.json with a
-#   timestamp and the hashes of the published cards. The Verify README cards
-#   workflow alerts (failing run + tracking issue) when that timestamp is more
-#   than 30 hours old, i.e. when at least one daily update was missed.
+# Verify README cards checks successful workflow runs for freshness.
+# Store only hashes so identical cards produce no commit.
 
 on:  # yamllint disable-line rule:truthy
   schedule:
@@ -87,16 +84,19 @@ jobs:
           mv profile/.tmp-top-langs.svg profile/top-langs.svg
           echo "Both cards validated; profile/stats.svg and profile/top-langs.svg replaced."
 
-      - name: Record last successful update
+      - name: Record card hashes
         run: |
           set -euo pipefail
 
           stats_sha=$(sha256sum profile/stats.svg | awk '{print $1}')
           langs_sha=$(sha256sum profile/top-langs.svg | awk '{print $1}')
-          printf '{\n  "updated_at": "%s",\n  "stats_sha256": "%s",\n  "top_langs_sha256": "%s"\n}\n' \
-            "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$stats_sha" "$langs_sha" > profile/last-update.json
-          echo "Heartbeat written: $(grep updated_at profile/last-update.json)"
+          printf '{\n  "stats_sha256": "%s",\n  "top_langs_sha256": "%s"\n}\n' \
+            "$stats_sha" "$langs_sha" > profile/last-update.json
 
       - uses: stefanzweifel/git-auto-commit-action@v7
         with:
           commit_message: "chore: update github stats cards"
+          commit_author: "github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>"
+          commit_user_name: "github-actions[bot]"
+          commit_user_email: "41898282+github-actions[bot]@users.noreply.github.com"
+          file_pattern: "profile/stats.svg profile/top-langs.svg profile/last-update.json"
